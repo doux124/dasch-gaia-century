@@ -9,7 +9,7 @@ import pandas as pd
 HOME = pathlib.Path.home() / "r1-gaia-data"
 S = HOME / "dasch" / "search"
 CODE = pathlib.Path(__file__).resolve().parents[1]
-PY = str(pathlib.Path.home() / "venvs" / "r1-gaia" / "bin" / "python")
+PY = sys.executable
 sys.path.insert(0, str(CODE / "search"))
 from mira_rank_v2 import reliable
 

@@ -1,5 +1,8 @@
+import hashlib
 import numpy as np
 from astropy.timeseries import LombScargle
+
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
 
 JD_1900 = 2415020.5
 GAIA_EPOCH = 2017.0
@@ -101,7 +104,7 @@ def epoch_period(jd, mag, err, p_gaia, rng, n_boot=20, spread="sd"):
     return p, ratio, (sd if spread == "sd" else mad), edge
 
 
-def measure_v2(jd, mag, err, p_gaia, seed=0, n_boot=20, spread="sd"):
+def measure_v2(jd, mag, err, p_gaia, seed=SEED, n_boot=20, spread="sd"):
     rng = np.random.default_rng(seed)
     yr = 1900.0 + (jd - JD_1900) / 365.25
     out = {}

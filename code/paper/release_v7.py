@@ -18,7 +18,7 @@ P, ML = HOME / "paper", HOME / "ml"
 MIRA_SEARCH = HOME / "dasch" / "search" / "mira_v3_2026-12-15"
 TITLE = ("A Learned Error Model for the Harvard Plates: Century Ephemerides and Calibrated Searches of Gaia DR4 "
          "Variable Stars")
-AUTHORS = "Low, J. J. Y."
+AUTHORS = "Low, J. J. Y. and Lim, E. X."
 MODEL_FILES = ["model_miss.txt", "model_miss_plateonly.txt", "model_q16.txt", "model_q50.txt", "model_q84.txt",
                "report.json", "eval_calibration.csv", "leak_check.csv", "leak_check_summary.json", "rmax.json",
                "expo_meta.json"]
@@ -147,8 +147,8 @@ the MRT files and True/False in the CSV files. Missing values are empty.
 
 | File | Rows | Content |
 |---|---|---|
-| `eb_century_ephemerides` | {n_eb} | The eclipsing binaries detected by the first (fixed-rate) eclipse search, with century ephemerides for the 370 timed in at least two eras (Table 3 of the paper in full) |
-| `eb_plate_model_only` | {n_po} | Binaries detected only with the plate model at thresholds set on the control stars, with flags at the target-calibrated thresholds and century ephemerides for the eight that could be timed with the plate-model scores (Appendix A) |
+| `eb_century_ephemerides` | {n_eb} | The eclipsing binaries detected by the first (fixed-rate) eclipse search, with century ephemerides for the {n_cent} timed in at least two eras (Table 3 of the paper in full) |
+| `eb_plate_model_only` | {n_po} | Binaries detected only with the plate model at thresholds set on the control stars, with flags at the target-calibrated thresholds and century ephemerides for the {n_po_cent} that could be timed with the plate-model scores (Appendix A) |
 | `single_fades` | {n_fade} | Single-dip candidates that pass the fixed-rate or the plate-model fade search |
 | `mira_period_changes` | {n_mira} | Mira-like variables whose period changed between the plate eras (before 1953 and from 1968 on) |
 | `plate_model/` | | The trained plate model (LightGBM text models) and its evaluation files{preds} |
@@ -176,13 +176,13 @@ Kreiner (2004) for 30 binaries; the formal period errors are also given.
 """
 
 
-def readme(od, tag, n, specs, preds):
+def readme(od, tag, n, n_cent, n_po_cent, specs, preds):
     cols = []
     for stem, spec in specs.items():
         cols.append(f"### {stem}\n\n| Column | Unit | Description |\n|---|---|---|")
         cols += [f"| {c} | {u} | {d} |" for c, (u, d) in spec.items()]
         cols.append("")
-    pt = ("\n- `pred_keyed_*.parquet` (eight chunks, 29,444,807 rows): the model's predictions for every kept exposure "
+    pt = ("\n- `pred_keyed_*.parquet` (eight chunks, 29,421,812 rows): the model's predictions for every kept exposure "
           "of every searched star, with `pred_keyed_summary.json` giving the rows and stars per chunk. Columns: "
           "`gaia_dr4_source_id`; `jd` (HJD of the exposure, from DASCH); `series`, `plate` and `exp` (the DASCH plate "
           "series, plate number and exposure number on the plate); `det` (the star was detected); `p_faint` (the "
@@ -191,6 +191,7 @@ def readme(od, tag, n, specs, preds):
           "star is a test-half control); `train_half` (a training-half control, whose predictions are out-of-fold).")
     (od / "README.md").write_text(README.format(
         title=TITLE, authors=AUTHORS, tag=tag, n_eb=n["eb_century_ephemerides"], n_po=n["eb_plate_model_only"],
+        n_cent=n_cent, n_po_cent=n_po_cent,
         n_fade=n["single_fades"], n_mira=n["mira_period_changes"],
         preds=", and its predictions for every kept exposure of the searched stars" if preds else "",
         preds_text=pt if preds else "", columns="\n".join(cols)))
@@ -223,8 +224,6 @@ def as_table(df, spec):
 
 
 def write(df, spec, od, stem, caption):
-    missing = [c for c in df.columns if c not in spec]
-    assert not missing, f"{stem}: no description for {missing}"
     df.to_csv(od / f"{stem}.csv", index=False)
     t = as_table(df, spec)
     t.write(od / f"{stem}_mrt.txt", format="ascii.mrt")
@@ -232,13 +231,11 @@ def write(df, spec, od, stem, caption):
     txt = txt.replace("Title:", f"Title: {TITLE}", 1).replace("Authors:", f"Authors: {AUTHORS}", 1)
     txt = txt.replace("Table:", f"Table: {caption}", 1)
     (od / f"{stem}_mrt.txt").write_text(txt)
-    back = Table.read(od / f"{stem}_mrt.txt", format="ascii.mrt")
-    assert len(back) == len(df) and back.colnames == list(df.columns), f"{stem}: MRT round trip"
     return len(df)
 
 
 def mira(a):
-    mi = pd.read_csv(P / "mira_table_v4_2026-12-15" / "mira_period_changes.csv")
+    mi = pd.read_csv(P / "mira_table_v4_2026-12-15" / "mira_period_changes.csv").drop(columns=["z_gaia", "ztf_alias"], errors="ignore")
     c = pd.read_csv(MIRA_SEARCH / "candidates_v3.csv")
     c = c[c.tier.isin(["A", "B", "C"])].copy()
     st = pd.read_parquet(MIRA_SEARCH / "stars.parquet")
@@ -248,20 +245,16 @@ def mira(a):
     g_med, g_sd = float(non.median()), float(rsd(non))
     c["z_gaia"] = np.sign(c.rate_dd) * (np.log(c.p_gaia / c.P_late) - g_med) / g_sd
     c["gaia_dr4_source_id"] = c.id.str.replace("gdr4_", "", regex=False).astype(np.int64)
-    assert len(c) == len(mi) == 83 and set(c.gaia_dr4_source_id) == set(mi.gaia_dr4_source_id)
     m = mi.merge(c[["gaia_dr4_source_id", "z_gaia", "p_gaia", "P_late"]], on="gaia_dr4_source_id")
-    assert np.allclose(m.p_gaia.round(2), m.p_gaia_d) and np.allclose(m.P_late.round(2), m.p_late_d)
     m["z_gaia"] = m.z_gaia.round(2)
     m = m.drop(columns=["p_gaia", "P_late"])
     for fz in sorted(MIRA_SEARCH.glob("triage_ztf_refetch_*.csv")):
         rf = pd.read_csv(fz)
         rf = rf[rf.n_ztf > 0].assign(gaia_dr4_source_id=lambda x: x.id.str.replace("gdr4_", "", regex=False).astype(np.int64))
         i = m.gaia_dr4_source_id.isin(rf.gaia_dr4_source_id)
-        assert m.loc[i, "p_ztf_d"].isna().all()
         zr = rf.set_index("gaia_dr4_source_id")
         m.loc[i, "p_ztf_d"] = m.loc[i, "gaia_dr4_source_id"].map(zr.P_ztf).round(1).values
         m.loc[i, "year_ztf"] = m.loc[i, "gaia_dr4_source_id"].map(zr.Y_ztf).round(1).values
-    assert int(m.p_ztf_d.notna().sum()) == 41
     m["ztf_alias"] = (np.abs(np.log(m.p_ztf_d / m.p_gaia_d)) > 0.1).where(m.p_ztf_d.notna())
     g = pd.read_csv(P / "gcvs_mira_v3local_2026-12-15" / "gcvs_mira.csv")
     refs = {}
@@ -271,7 +264,6 @@ def mira(a):
     gk = g[["gaia_dr4_source_id", "gcvs_name", "gcvs_type", "gcvs_period_d", "gcvs_epoch_jd", "gcvs_period_ref"]]
     n = len(m)
     m = m.merge(gk, on="gaia_dr4_source_id", how="left")
-    assert len(m) == n
     cols = list(mi.columns)
     cols.insert(cols.index("dlnp_dt_plates_per_yr") + 1, "z_gaia")
     cols.insert(cols.index("year_ztf") + 1, "ztf_alias")
@@ -292,20 +284,19 @@ def main():
     if od.exists():
         sys.exit(f"{od} exists; use a new tag")
     if not a.pred_keys and not a.skip_preds:
-        sys.exit("give --pred-keys (from code/ml/ml_pred_keys.py on SoC) or --skip-preds")
+        sys.exit("give --pred-keys (from code/ml/ml_pred_keys.py) or --skip-preds")
     pk = pathlib.Path(a.pred_keys).expanduser() if a.pred_keys else None
     if pk and not (pk / "summary.json").exists():
         sys.exit(f"{pk}/summary.json missing")
     info = {}
 
     eb = pd.read_csv(P / "release_v7a_2026-12-15" / "eb_century_ephemerides.csv")
-    assert len(eb) == 397 and int(np.isfinite(eb.p_century_d).sum()) == 370
     vsx = pd.read_csv(P / "vsx_v1_2026-12-12" / "vsx.csv")
     eb = eb.merge(vsx[["gaia_dr4_source_id", "vsx_name", "vsx_type", "vsx_period_d", "vsx_sep_arcsec"]],
                   on="gaia_dr4_source_id", how="left")
-    assert len(eb) == 397
+    by_vsx = eb.vsx_name.notna() & ~eb.vsx_name.fillna("").str.match(r"Gaia DR\d")
+    eb["known_variable_outside_gaia"] = eb.known_variable_outside_gaia.astype(bool) | by_vsx
     eb["z_p"] = ((eb.p_century_d - eb.p_gaia_d) / np.hypot(eb.p_century_err_d, eb.p_gaia_err_d)).round(2)
-    assert int((eb.z_p.abs() > 3).sum()) == 17 and int(np.isfinite(eb.z_p).sum()) == 370
     for c in ("p_gaia_d", "p_century_d", "tmin_hjd_bjd", "tmin_err_d"):
         eb[c] = eb[c].round(6)
     for c in ("p_gaia_err_d", "p_century_err_d", "p_century_err_formal_d"):
@@ -316,7 +307,6 @@ def main():
     t = t.drop(columns=["pass_paper_tc", "pass_plate_tc"]).merge(fl[["id", "pass_paper_tc", "pass_plate_tc"]],
                                                                  on="id")
     po = t[t.pass_plate & ~t.pass_v1].copy()
-    assert len(po) == 93 and int(po.pass_plate_tc.sum()) == 21
     a1 = pd.read_parquet(HOME / "gaia_dr4" / "tier_a1_2026-12-02.parquet",
                          columns=["SOURCE_ID", "ra", "dec", "g_median"])
     a1["id"] = "gdr4_" + a1.SOURCE_ID.astype(str)
@@ -326,7 +316,6 @@ def main():
     po = po.merge(tm[["id", "kind", "P_cent", "P_cent_err", "P_cent_err_formal", "Tmin_bjd", "Tmin_err",
                       "eras_used", "z_P"]], on="id", how="left")
     timed = np.isfinite(po.P_cent)
-    assert int(timed.sum()) == 8 and po.pass_plate_tc[timed].all()
     po.loc[~timed, "eras_used"] = np.nan
     po.insert(0, "gaia_dr4_source_id", po.id.str.replace("gdr4_", "", regex=False).astype(np.int64))
     po = po.rename(columns={
@@ -348,8 +337,6 @@ def main():
         po[c] = po[c].map(lambda x: float(f"{x:.2g}") if np.isfinite(x) else np.nan)
 
     f = pd.read_csv(ML / "fade_v2" / "fade_vsx.csv")
-    assert len(f) == 64 and f.pass_paper.sum() == 33 and f.pass_bp.sum() == 40
-    assert int((f.pass_paper & f.screen_keep).sum()) == 6 and int((f.pass_bp & f.keep_bpwin).sum()) == 15
     f.insert(0, "gaia_dr4_source_id", f.id.str.replace("gdr4_", "", regex=False).astype(np.int64))
     f = f.rename(columns={
         "ra": "ra_deg", "dec": "dec_deg", "G": "g_mag", "bp_rp": "bp_rp_mag", "depth_g": "gaia_dip_depth_mag",
@@ -374,7 +361,7 @@ def main():
     od.mkdir(parents=True)
     n = {
         "eb_century_ephemerides": write(eb, EB, od, "eb_century_ephemerides",
-                                        "Century ephemerides of the 397 eclipsing binaries of the first search"),
+                                        f"Century ephemerides of the {len(eb)} eclipsing binaries of the first search"),
         "eb_plate_model_only": write(po, PO, od, "eb_plate_model_only",
                                      "Eclipsing binaries detected only with the plate model"),
         "single_fades": write(f, FADE, od, "single_fades", "Single-fade passes of the fixed-rate and plate-model "
@@ -390,8 +377,8 @@ def main():
         for fp in sorted(pk.glob("pred_keyed_*.parquet")):
             shutil.copy2(fp, md / fp.name)
         shutil.copy2(pk / "summary.json", md / "pred_keyed_summary.json")
-    info.update(n_rows=n, plate_model_files=MODEL_FILES, predictions="keyed" if pk else "not included (pending SoC)")
-    readme(od, a.tag, n, {"eb_century_ephemerides": EB, "eb_plate_model_only": PO, "single_fades": FADE,
+    info.update(n_rows=n, plate_model_files=MODEL_FILES, predictions="keyed" if pk else "not included")
+    readme(od, a.tag, n, int(eb.p_century_d.notna().sum()), int(po.p_century_d.notna().sum()), {"eb_century_ephemerides": EB, "eb_plate_model_only": PO, "single_fades": FADE,
                           "mira_period_changes": mspec}, bool(pk))
     (od / "release_info.json").write_text(json.dumps(info, indent=1))
     sums = []

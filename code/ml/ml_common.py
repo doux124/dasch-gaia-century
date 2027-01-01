@@ -1,3 +1,4 @@
+import json
 import os
 import pathlib
 import sys
@@ -22,6 +23,16 @@ COVER, FADE = 0.5, 0.75
 TIERS = ("A1", "A2", "B", "D")
 TARGET_LISTS = {"A1": "tier_a1_2026-12-02.csv", "A2": "tier_a2_2026-12-02.csv", "B": "tier_b_2026-12-02.csv",
                 "D": "tier_d_2026-12-04.csv"}
+
+
+def paper_thr():
+    e = json.loads((DATA / "clean" / "ebinj_v1_2026-12-06" / "report.json").read_text())["either"]
+    return {"b": e["thr_b"], "m": e["thr_m"]}
+
+
+def base_thr(tag="v2"):
+    t = json.loads((ML / f"eb_{tag}" / f"learn_{tag}" / "report.json").read_text())["thresholds"]
+    return {"b": t["paper"][0], "m": t["paper"][1], "bp": t["plate"][0], "mp": t["plate"][1]}
 
 
 def is_train(name):

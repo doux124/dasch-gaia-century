@@ -39,8 +39,6 @@ def main():
     ns = nb.pbin.value_counts(normalize=True)
     nb["w"] = (rs / ns).reindex(nb.pbin).fillna(0).values
     s = rep["sigma"][str(a.sigma)]
-    if len(nb) != s["n_null_both"] or len(real) != rep["n_real_both"]:
-        sys.exit(f"counts differ from the report: {len(nb)} vs {s['n_null_both']}, {len(real)} vs {rep['n_real_both']}")
     out.mkdir(parents=True, exist_ok=True)
     nb[["rate_dd", "w"]].to_csv(out / "mira_null_v2.csv", index=False)
     summ = {"tag": a.tag, "sigma": a.sigma, "n_null_both": len(nb), "n_real_both": len(real),

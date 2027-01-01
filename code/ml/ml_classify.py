@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -8,6 +9,8 @@ import numpy as np
 import pandas as pd
 
 import ml_common as mc
+
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
 
 CLASSES = ["A1", "A2", "B", "D"]
 DT_EDGES = np.logspace(np.log10(0.5), np.log10(40000), 25)
@@ -69,7 +72,7 @@ def star_features(g, ref):
     f["dec_med_spread"] = float(b5["median"].max() - b5["median"].min()) if len(b5) >= 2 else np.nan
     f["span_yr"] = yr[det].max() - yr[det].min()
     img = np.zeros((2, len(DT_EDGES) - 1, len(DM_EDGES) - 1), np.float32)
-    rng = np.random.default_rng(0)
+    rng = np.random.default_rng(SEED)
     idx = np.arange(len(td))
     if len(idx) > 600:
         idx = np.sort(rng.choice(idx, 600, replace=False))
@@ -96,7 +99,7 @@ def lag_corr(t, u, lo, hi, nmax=20000):
     if len(i) < 20:
         return np.nan
     if len(i) > nmax:
-        k = np.random.default_rng(1).choice(len(i), nmax, replace=False)
+        k = np.random.default_rng(SEED + 1).choice(len(i), nmax, replace=False)
         i, j = i[k], j[k]
     return float(np.corrcoef(u[i], u[j])[0, 1])
 
@@ -172,7 +175,7 @@ def feat_cols(F):
     return [c for c in F.columns if c not in drop]
 
 
-def sky_folds(F, k=5, seed=3):
+def sky_folds(F, k=5, seed=SEED + 2):
     cell = (np.floor(F.ra / 10).astype(int) * 100 + np.floor((F.dec + 90) / 10).astype(int))
     u = np.unique(cell)
     rng = np.random.default_rng(seed)
@@ -198,7 +201,7 @@ def cnn_cls(nx, ncls):
     return Net()
 
 
-def fit_cnn(im_tr, x_tr, y_tr, im_va, x_va, y_va, ncls, seed=0):
+def fit_cnn(im_tr, x_tr, y_tr, im_va, x_va, y_va, ncls, seed=SEED):
     import torch
     torch.manual_seed(seed)
     torch.set_num_threads(int(os.environ.get("SLURM_CPUS_PER_TASK", 4)))
@@ -247,17 +250,17 @@ def run_train(a, od):
     F["fold"] = sky_folds(F)
     y = F.y.values
     X = F[cols].astype(float)
-    qt = QuantileTransformer(n_quantiles=500, output_distribution="normal", random_state=0)
+    qt = QuantileTransformer(n_quantiles=500, output_distribution="normal", random_state=SEED)
     im = np.log1p(img * 1e4).astype(np.float32)
     oof = {m: np.zeros((len(F), len(CLASSES))) for m in ("gbm", "cnn", "base")}
     params = dict(objective="multiclass", num_class=len(CLASSES), learning_rate=0.03, num_leaves=31,
-                  min_data_in_leaf=40, feature_fraction=0.8, bagging_fraction=0.8, bagging_freq=1, lambda_l2=1.0,
+                  min_data_in_leaf=40, feature_fraction=0.8, bagging_fraction=0.8, bagging_freq=1, lambda_l2=1.0, seed=SEED,
                   verbose=-1, num_threads=int(os.environ.get("SLURM_CPUS_PER_TASK", 4)))
     imp = pd.Series(0.0, index=cols)
     for k in range(5):
         te = F.fold.values == k
         trn = ~te
-        rng = np.random.default_rng(k)
+        rng = np.random.default_rng(SEED + 10 + k)
         va = trn & (rng.random(len(F)) < 0.15)
         tr = trn & ~va
         cw = len(y[tr]) / (len(CLASSES) * np.bincount(y[tr], minlength=len(CLASSES)))
@@ -267,7 +270,7 @@ def run_train(a, od):
         oof["gbm"][te] = b.predict(X[te], num_iteration=b.best_iteration)
         imp += pd.Series(b.feature_importance("gain"), index=cols)
         Xq = qt.fit(X[tr].fillna(X[tr].median())).transform(X.fillna(X[tr].median())).astype(np.float32)
-        net = fit_cnn(im[tr], Xq[tr], y[tr], im[va], Xq[va], y[va], len(CLASSES), seed=k)
+        net = fit_cnn(im[tr], Xq[tr], y[tr], im[va], Xq[va], y[va], len(CLASSES), seed=SEED + k)
         net.eval()
         with torch.no_grad():
             oof["cnn"][te] = torch.softmax(net(torch.tensor(im[te]), torch.tensor(Xq[te])), 1).numpy()
@@ -302,9 +305,9 @@ def run_embed(a, od):
     F, _ = load_all(od, a.rows_tag)
     cols = feat_cols(F)
     X = F[cols].astype(float)
-    Xq = QuantileTransformer(n_quantiles=500, output_distribution="normal", random_state=0).fit_transform(
+    Xq = QuantileTransformer(n_quantiles=500, output_distribution="normal", random_state=SEED).fit_transform(
         X.fillna(X.median()))
-    emb = umap.UMAP(n_neighbors=30, min_dist=0.1, random_state=42, n_jobs=1).fit_transform(Xq)
+    emb = umap.UMAP(n_neighbors=30, min_dist=0.1, random_state=SEED, n_jobs=1).fit_transform(Xq)
     out = F[["sid", "id", "tier"]].copy()
     out["u1"], out["u2"] = emb[:, 0], emb[:, 1]
     fo = od / f"embed_{a.ltag}.parquet"
@@ -324,12 +327,12 @@ def run_anomaly(a, od):
     F = F.merge(oof.drop(columns=["id", "tier", "ra", "dec"]), on="sid")
     F["p_var"] = 1 - F.p_ens_D
     X = F[cols].astype(float)
-    Xq = QuantileTransformer(n_quantiles=500, output_distribution="normal", random_state=0).fit_transform(
+    Xq = QuantileTransformer(n_quantiles=500, output_distribution="normal", random_state=SEED).fit_transform(
         X.fillna(X.median()))
     F["iso"] = np.nan
     for c in CLASSES:
         m = (F.tier == c).values
-        iso = IsolationForest(n_estimators=500, random_state=0).fit(Xq[m])
+        iso = IsolationForest(n_estimators=500, random_state=SEED).fit(Xq[m])
         F.loc[m, "iso"] = -iso.score_samples(Xq[m])
     keep = ["id", "tier", "ra", "dec", "G", "bp_rp", "period", "ref", "n_det", "p_ens_A1", "p_ens_A2", "p_ens_B",
             "p_ens_D", "p_var", "iso", "r_mad", "u_mad", "faint_obs", "faint_exp", "faint_z", "ls_logP", "ls_power",

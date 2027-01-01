@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import pathlib
 import sys
@@ -9,6 +10,8 @@ import pandas as pd
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "clean"))
 from injection import inject_box, load_control
 from single_event_v2 import COVER, FADE
+
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
 
 DATA = pathlib.Path.home() / "r1-gaia-data" / "dasch"
 DT = 2.0 / 365.25
@@ -55,7 +58,7 @@ def main():
     inj = pd.read_parquet(DATA / "clean" / "se2_v3x_2026-12-05" / "inj.parquet")
     inj = inj[(inj.model == "v1") & (inj.depth >= 1.0) & (inj.z >= thr) & (inj.n_series >= 2)
               & (np.abs(inj.cen - inj.cen_inj) <= (inj.dur_inj + inj.dur) / 2)]
-    inj = inj.sample(min(a.n_inj, len(inj)), random_state=3)
+    inj = inj.sample(min(a.n_inj, len(inj)), random_state=SEED)
     io = []
     for r in inj.itertuples():
         c, ref = load_control(r.id)

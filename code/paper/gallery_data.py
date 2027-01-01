@@ -34,7 +34,7 @@ def main():
     ap.add_argument("--tag", required=True)
     ap.add_argument("--mira-tag", default="v2_2026-12-06", help="Mira search folder mira_<tag>")
     ap.add_argument("--jitter-tag", default="v2_2026-12-06", help="Mira null folder mira_jitter_<tag>")
-    ap.add_argument("--mira-csv", default="release_v5_2026-12-12/mira_period_changes.csv",
+    ap.add_argument("--mira-csv", default="mira_table_v4_2026-12-15/mira_period_changes.csv",
                     help="Mira release table, relative to ~/r1-gaia-data/paper (names)")
     a = ap.parse_args()
     od = P / f"gallerydata_{a.tag}"

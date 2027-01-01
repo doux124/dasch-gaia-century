@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import multiprocessing
 import os
@@ -9,6 +10,8 @@ import numpy as np
 import pandas as pd
 
 import ml_common as mc
+
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
 
 SE_DURS = (0.5, 1.0, 2.0, 3.0, 4.0, 6.0)
 SE_CENS = np.arange(1885.0, 1995.0, 0.25)
@@ -88,7 +91,7 @@ def star_job(args):
     yr0, yr1 = yr.min(), yr.max()
     mag0, det0, lim = g.mag.values.astype(float), g.det.values, g.lim.values.astype(float)
     for rep in range(G["reps"]):
-        rng = np.random.default_rng(900_000 + 1000 * rep + idx)
+        rng = np.random.default_rng(SEED + 100_000 * rep + idx)
         for depth in INJ_DEPTHS:
             for dur in INJ_DURS:
                 cen = rng.uniform(max(1890.0, yr0), min(1985.0, yr1))

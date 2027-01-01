@@ -11,7 +11,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import ml_common as mc
 from ml_eb_selfnull_eval import METH, bootstrap_diff, evaluate
 
-THR = {"b": 5.500730646689769, "m": 5.282293566535072, "bp": 8.559973196791514, "mp": 4.774853496664698}
+THR = mc.base_thr()
 
 
 def base(tag):

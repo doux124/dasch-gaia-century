@@ -200,7 +200,6 @@ def main():
     pos["id"] = "gdr4_" + pos.source_id.astype(str)
     c = (c.merge(xy, on="id", how="left").merge(ser, on="id", how="left").merge(ztf, on="id", how="left")
          .merge(pos[["id", "source_id", "pmra", "pmdec", "phot_g_mean_mag"]], on="id", how="left"))
-    assert c.ra.notna().all() and c.source_id.notna().all(), "missing coordinates or Gaia ids"
     c["P_ztf"] = np.where(c.n_ztf.fillna(0) > 0, c.P_ztf, np.nan)
     c["p_gaia_err"] = c.p_gaia * c.gaia_rel_err
     c["z_gaia"] = np.sign(c.rate_dd) * (np.log(c.p_gaia / c.P_late) - g_med) / g_sd

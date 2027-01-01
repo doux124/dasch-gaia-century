@@ -1,5 +1,5 @@
 import argparse
-import json
+import hashlib
 import multiprocessing
 import os
 import sys
@@ -9,6 +9,8 @@ import numpy as np
 import pandas as pd
 
 import ml_common as mc
+
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
 
 SPAN, MAX_TRIALS, MIN_IN = 0.5, 1500, 5
 CLIP = (-1.0, 1.5)
@@ -36,16 +38,16 @@ def run_plan(a, od):
     ua = s[(s.n_det_good >= 50) & (s.n_decades5 >= 4) & (s.error.fillna("") == "")].id
     eph = eph[eph.id.isin(ua)].reset_index(drop=True)
     sm = pd.read_parquet(mc.DATA / "clean" / "summary_v1_tierD_2026-12-05.parquet")
-    use = sm[(sm.n_det_good >= 50) & (sm.n_decades5 >= 4)].sample(frac=1.0, random_state=11).reset_index(drop=True)
+    use = sm[(sm.n_det_good >= 50) & (sm.n_decades5 >= 4)].sample(frac=1.0, random_state=SEED).reset_index(drop=True)
     test_names = [nm for nm in use["id"] if not mc.is_train(nm)]
     train_names = [nm for nm in use["id"] if mc.is_train(nm)]
     E = ["id", "T0", "P0", "phi_e", "dur"]
     rows = []
     for rep in range(a.reps):
-        rng = np.random.default_rng(5 if rep == 0 else 1000 + rep)
+        rng = np.random.default_rng(SEED if rep == 0 else SEED + 1000 + rep)
         pick = eph.iloc[rng.integers(0, len(eph), len(test_names))][E].to_dict("records")
         for i, (nm, e) in enumerate(zip(test_names, pick)):
-            seed = 3000 + i if rep == 0 else 10_000_000 * rep + i
+            seed = SEED + 3000 + i if rep == 0 else SEED + 10_000_000 * rep + i
             r2 = np.random.default_rng(seed)
             base = {"set": "test", "rep": rep, "id": nm, "sid": sid_of.get(nm, -1), "src": e["id"],
                     **{k: e[k] for k in E[1:]}}
@@ -55,7 +57,7 @@ def run_plan(a, od):
                 for shape in ("box", "cos"):
                     rows.append({**base, "depth": depth, "shape": shape, "dtrue": dt})
     for rep in range(a.reps):
-        rng = np.random.default_rng(2000 + rep)
+        rng = np.random.default_rng(SEED + 2000 + rep)
         pick = eph.iloc[rng.integers(0, len(eph), len(train_names))][E].to_dict("records")
         for i, (nm, e) in enumerate(zip(train_names, pick)):
             base = {"set": "train", "rep": rep, "id": nm, "sid": sid_of.get(nm, -1), "src": e["id"],
@@ -81,7 +83,7 @@ def run_plan(a, od):
                          "src": e["id"], "T0": e["T0"], "P0": e["P0"], "phi_e": (e["phi_e"] + sh) % 1.0,
                          "dur": e["dur"], "depth": 0.0, "shape": "none", "dtrue": np.nan, "span": sp})
     for rep in range(min(a.reps, 4)):
-        rng = np.random.default_rng(90_000 + rep)
+        rng = np.random.default_rng(SEED + 90_000 + rep)
         pick = eph.iloc[rng.integers(0, len(eph), len(test_names))][E].to_dict("records")
         for nm, e in zip(test_names, pick):
             sp = 0.25 - 2 * e["dur"]
@@ -198,7 +200,7 @@ def scan(S, T0, P0, phi_e, dur, span=SPAN):
             M = in_ecl(tc, fq[sl], T0, phi_e, dur)
             n = M.sum(1)
             k = M @ fc
-            sp, sp2 = M @ pc, M @ (pc ** 2)
+            sp = M @ pc
             bad = (n < MIN_IN) | (Nc - n < 50)
             with np.errstate(divide="ignore", invalid="ignore"):
                 p0 = (Fc - k + 1) / (Nc - n + 2)
@@ -267,7 +269,6 @@ def scan(S, T0, P0, phi_e, dur, span=SPAN):
             qj = np.clip(s_all * pj, 1e-4, 0.999)
             fold[1, j] = (faint[mc_].sum() - qj.sum()) / np.sqrt(max((qj * (1 - qj)).sum(), 1e-3))
         if md_.any():
-            wj = 1 / sig[md_] ** 2
             fold[2, j] = md_.sum()
             aj = 1 / sig[md_]
             vj = np.clip(e[md_] * aj / kappa, -4.0, 6.0) if kappa > 0 else np.zeros(md_.sum())
@@ -302,7 +303,7 @@ def task_job(task):
 
 def run_scan(a, od):
     t = pd.read_parquet(od / "tasks.parquet")
-    t = t[t.task % a.nparts == a.part]
+    t = t[t.sid % a.nparts == a.part]
     if a.sets:
         t = t[t.set.isin(a.sets.split(","))]
     fo = od / f"scan_{a.part:03d}.parquet"

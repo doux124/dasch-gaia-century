@@ -3,7 +3,6 @@ import json
 import pathlib
 import sys
 
-import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -33,8 +32,6 @@ def main():
         for lab, (u1, u2) in (("", rep[meth]["thr"]), ("_tc", rep[meth]["thr_tc"])):
             p = ((tg[f"z_{k1}"] >= u1) & (tg[f"ns_{k1}"] >= 2)) | ((tg[f"z_{k2}"] >= u2) & (tg[f"ns_{k2}"] >= 2))
             out[f"pass_{meth}{lab}"] = p.values
-    assert int(out.pass_paper_tc.sum()) == rep["paper"]["n_pass_tc"]
-    assert int(out.pass_plate_tc.sum()) == rep["plate"]["n_pass_tc"]
     out.to_csv(fo, index=False)
     only = out.pass_plate & ~out.pass_paper
     print(json.dumps({

@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import pathlib
 import sys
@@ -14,6 +15,8 @@ import pandas as pd
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "clean"))
 from injection import inject_box, load_control
 from single_event_v2 import COVER, FADE
+
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
 
 HOME = pathlib.Path.home() / "r1-gaia-data"
 DATA = HOME / "dasch"
@@ -146,13 +149,13 @@ def run_inject(a):
     ua = s[(s.n_det_good >= 50) & (s.n_decades5 >= 4) & (s.error.fillna("") == "")].id
     eph = eph[eph.id.isin(ua)].reset_index(drop=True)
     sm = pd.read_parquet(DATA / "clean" / "summary_v1_tierD_2026-12-05.parquet")
-    use = sm[(sm.n_det_good >= 50) & (sm.n_decades5 >= 4)].sample(frac=1.0, random_state=11).reset_index(drop=True)
+    use = sm[(sm.n_det_good >= 50) & (sm.n_decades5 >= 4)].sample(frac=1.0, random_state=SEED).reset_index(drop=True)
     names = [nm for nm in use["id"] if not is_train(nm)]
     if a.limit:
         names = names[:a.limit]
-    rng = np.random.default_rng(5)
+    rng = np.random.default_rng(SEED)
     pick = eph.iloc[rng.integers(0, len(eph), len(names))][["id", "T0", "P0", "phi_e", "dur"]].to_dict("records")
-    jobs = [(nm, 3000 + i, e) for i, (nm, e) in enumerate(zip(names, pick))]
+    jobs = [(nm, SEED + 3000 + i, e) for i, (nm, e) in enumerate(zip(names, pick))]
     print(f"{len(jobs):,} held-out controls, fake ephemerides from {len(eph):,} usable A1 stars", flush=True)
     od.mkdir(parents=True)
     rows = []

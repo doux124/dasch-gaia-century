@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import zlib
 import pathlib
@@ -10,6 +11,8 @@ import pandas as pd
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from injection import INJ_DEPTHS, INJ_DURS, SE_CENS, SE_DURS, inject_box, load_control
+
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
 
 DATA = pathlib.Path.home() / "r1-gaia-data" / "dasch"
 FADE, COVER = 0.75, 0.5
@@ -65,7 +68,7 @@ def score(y, f, p, model):
     cf = np.concatenate([[0.0], np.cumsum(f)])
     cp = np.concatenate([[0.0], np.cumsum(p)])
     cp2 = np.concatenate([[0.0], np.cumsum(p * p)])
-    n, ft, pt, p2t = len(y), cf[-1], cp[-1], cp2[-1]
+    n, ft, pt = len(y), cf[-1], cp[-1]
     best = (-np.inf, np.nan, np.nan, 0)
     for dur in SE_DURS:
         lo = np.searchsorted(y, SE_CENS - dur / 2, "left")
@@ -141,8 +144,8 @@ def main():
     pmd = {int(k): float(v) for k, v in pm.items()}
     print("all-series faint rate by margin bin:", {MBINS[k]: round(v, 3) for k, v in pmd.items()}, flush=True)
     sm = pd.read_parquet(DATA / "clean" / "summary_v1_tierD_2026-12-05.parquet")
-    use = sm[(sm.n_det_good >= 50) & (sm.n_decades5 >= 4)].sample(frac=1.0, random_state=7).reset_index(drop=True)
-    jobs = [(nm, 1000 + i) for i, nm in enumerate(use["id"]) if not is_train(nm)]
+    use = sm[(sm.n_det_good >= 50) & (sm.n_decades5 >= 4)].sample(frac=1.0, random_state=SEED).reset_index(drop=True)
+    jobs = [(nm, SEED + 1000 + i) for i, nm in enumerate(use["id"]) if not is_train(nm)]
     print(f"{len(jobs):,} held-out usable controls", flush=True)
     nulls, injs = [], []
     with ProcessPoolExecutor(a.workers, initializer=_init, initargs=(pt, pmd, pt3)) as ex:

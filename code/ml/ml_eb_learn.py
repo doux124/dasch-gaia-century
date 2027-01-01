@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import os
 import sys
@@ -9,8 +10,10 @@ import pandas as pd
 
 import ml_common as mc
 
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
+
 FAR = 0.01
-PAPER_THR = {"b": 6.283353921905329, "m": 5.264432447082576}
+PAPER_THR = mc.paper_thr()
 
 
 def load(od):
@@ -28,7 +31,9 @@ def load(od):
     keep = ~np.isnan(pos)
     d = d[keep]
     pos = pos[keep].astype(int)
-    prof = np.concatenate(P)[pos].astype(np.float32)
+    prof = np.concatenate(P)
+    P.clear()
+    prof = prof[pos].astype(np.float32)
     fold = np.concatenate(Fo)[pos].astype(np.float32)
     for c in [c for c in d.columns if c.startswith(("z_", "z2_"))]:
         d[c] = d[c].replace(-np.inf, np.nan)
@@ -83,7 +88,9 @@ def recovery_table(inj, rec, method):
 def cnn_inputs(prof, fold, X, mu=None, sd=None):
     import torch
     sl = lambda a: np.sign(a) * np.log1p(np.abs(a))
-    p = sl(np.nan_to_num(prof, nan=0.0, posinf=0.0, neginf=0.0))
+    p = prof
+    for i in range(0, len(p), 20000):
+        p[i:i + 20000] = sl(np.nan_to_num(p[i:i + 20000], nan=0.0, posinf=0.0, neginf=0.0))
     fo = fold.copy()
     fo[:, [0, 2]] = np.log1p(fo[:, [0, 2]])
     fo[:, [1, 3]] = sl(fo[:, [1, 3]])
@@ -93,8 +100,8 @@ def cnn_inputs(prof, fold, X, mu=None, sd=None):
         mu, sd = np.nanmean(Xv, 0), np.nanstd(Xv, 0) + 1e-6
     Xv = np.where(miss, 0.0, (Xv - mu) / sd)
     Xv = np.clip(np.concatenate([Xv, miss.astype(np.float32)], 1), -10, 10)
-    return (torch.tensor(p, dtype=torch.float32), torch.tensor(fo, dtype=torch.float32),
-            torch.tensor(Xv, dtype=torch.float32)), mu, sd
+    return (torch.from_numpy(p), torch.from_numpy(np.ascontiguousarray(fo, np.float32)),
+            torch.from_numpy(np.ascontiguousarray(Xv, np.float32))), mu, sd
 
 
 def make_net(nx):
@@ -117,7 +124,7 @@ def make_net(nx):
     return Net()
 
 
-def train_cnn(tr, va, ytr, yva, od, seed=0):
+def train_cnn(tr, va, ytr, yva, od, seed=SEED):
     import torch
     torch.manual_seed(seed)
     torch.set_num_threads(int(os.environ.get("SLURM_CPUS_PER_TASK", 4)))
@@ -208,13 +215,13 @@ def main():
     d["d_loc"], d["ns_loc"] = located(d)
 
     tr = d[d.set == "train"]
-    rng = np.random.default_rng(7)
+    rng = np.random.default_rng(SEED)
     ids = tr.id.unique()
     va_ids = set(rng.choice(ids, int(0.2 * len(ids)), replace=False))
     m_va = tr.id.isin(va_ids).values
     ytr = (tr.depth > 0).astype(int).values
     params = dict(objective="binary", learning_rate=0.03, num_leaves=31, min_data_in_leaf=100,
-                  feature_fraction=0.8, bagging_fraction=0.8, bagging_freq=1, lambda_l2=1.0, verbose=-1,
+                  feature_fraction=0.8, bagging_fraction=0.8, bagging_freq=1, lambda_l2=1.0, seed=SEED, verbose=-1,
                   num_threads=int(os.environ.get("SLURM_CPUS_PER_TASK", 4)))
     Xtr = X.loc[tr.index]
     d1 = lgb.Dataset(Xtr[~m_va], ytr[~m_va])

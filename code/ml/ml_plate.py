@@ -1,13 +1,15 @@
 import argparse
+import hashlib
 import json
 import os
-import sys
 
 import lightgbm as lgb
 import numpy as np
 import pandas as pd
 
 import ml_common as mc
+
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
 
 MBINS = [0.5, 1.0, 1.5, 2.0, 3.0, 99.0]
 PRIOR = 20.0
@@ -253,7 +255,7 @@ def run_train(a, od):
     ctrl_sids = st.sid[(st.tier == "D") & (st.err == "")]
     tr_sid = set(ctrl_sids[st.loc[ctrl_sids].train])
     te_sid = set(ctrl_sids[~st.loc[ctrl_sids].train])
-    rng = np.random.default_rng(1)
+    rng = np.random.default_rng(SEED)
     va_sid = set(rng.choice(sorted(tr_sid), int(0.2 * len(tr_sid)), replace=False))
     M, D = [], []
     for fp in chunk_files(a.rows_tag):
@@ -273,12 +275,12 @@ def run_train(a, od):
     D = pd.concat(D, ignore_index=True)
     split = lambda d: (d[d.sid.isin(tr_sid - va_sid)], d[d.sid.isin(va_sid)], d[d.sid.isin(te_sid)])
     mtr, mva, mte = split(M)
-    cap = lambda d, n: d.sample(n, random_state=2) if len(d) > n else d
+    cap = lambda d, n: d.sample(n, random_state=SEED + 1) if len(d) > n else d
     mtr, mva = cap(mtr, a.max_train), cap(mva, a.max_train // 4)
     print(f"miss model rows: train {len(mtr):,} val {len(mva):,} test {len(mte):,}; faint rate {M.y.mean():.4f}",
           flush=True)
     params = dict(objective="binary", learning_rate=0.05, num_leaves=127, min_data_in_leaf=200,
-                  feature_fraction=0.8, bagging_fraction=0.8, bagging_freq=1, lambda_l2=1.0,
+                  feature_fraction=0.8, bagging_fraction=0.8, bagging_freq=1, lambda_l2=1.0, seed=SEED,
                   num_threads=int(os.environ.get("SLURM_CPUS_PER_TASK", 4)), verbose=-1)
     dtr = lgb.Dataset(mtr[MISS_FEATS], mtr.y, categorical_feature=["scode"], free_raw_data=False)
     dva = lgb.Dataset(mva[MISS_FEATS], mva.y, reference=dtr, categorical_feature=["scode"])
@@ -324,7 +326,7 @@ def run_train(a, od):
     from sklearn.metrics import roc_auc_score
     elig = pd.DataFrame({"s": sid, "y": yv}).groupby("s").y.agg(["sum", "size"])
     elig = set(elig.index[(elig["sum"] >= 20) & (elig["size"] - elig["sum"] >= 20)])
-    rng_b = np.random.default_rng(4)
+    rng_b = np.random.default_rng(SEED + 2)
     for lab, p in (("global", np.full(len(mte), pg)), ("v2_table", p2), ("v3_table", p3), ("ml", p_ml),
                    ("ml_plate_only", p_po)):
         dd = pd.DataFrame({"s": sid, "y": yv, "p": p})
@@ -378,7 +380,7 @@ def run_train(a, od):
 def oof_folds(st):
     ctrl = st.sid[(st.tier == "D") & (st.err == "")]
     tr = np.array(sorted(ctrl[st.loc[ctrl].train].values))
-    perm = np.random.default_rng(11).permutation(len(tr))
+    perm = np.random.default_rng(SEED + 3).permutation(len(tr))
     return pd.Series(perm % NFOLD_OOF, index=tr)
 
 
@@ -404,7 +406,7 @@ def run_oof(a, od):
     M = pd.concat(M, ignore_index=True)
     D = pd.concat(D, ignore_index=True)
     params = dict(objective="binary", learning_rate=0.05, num_leaves=127, min_data_in_leaf=200,
-                  feature_fraction=0.8, bagging_fraction=0.8, bagging_freq=1, lambda_l2=1.0,
+                  feature_fraction=0.8, bagging_fraction=0.8, bagging_freq=1, lambda_l2=1.0, seed=SEED,
                   num_threads=int(os.environ.get("SLURM_CPUS_PER_TASK", 4)), verbose=-1)
     print(f"fold {k}: {len(fit_sid):,} stars, miss rows {len(M):,}, mag rows {len(D):,}", flush=True)
     b = lgb.train(params, lgb.Dataset(M[MISS_FEATS], M.y, categorical_feature=["scode"]), int(rep["best_iter"]))

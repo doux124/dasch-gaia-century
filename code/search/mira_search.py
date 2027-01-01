@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import pathlib
 import sys
 from concurrent.futures import ProcessPoolExecutor
@@ -10,6 +11,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "clean"))
 from dasch_clean import clean, read_raw
 from mira_lib import measure, measure_v2
+
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
 
 HOME = pathlib.Path.home() / "r1-gaia-data"
 DATA = HOME / "dasch"
@@ -68,7 +71,7 @@ def main():
     print(f"{len(t):,} Tier B stars to measure", flush=True)
     od.mkdir(parents=True)
     rows, bls = [], []
-    jobs = [(i, r, p, k + a.seed_offset, n_boot, spread) for k, (i, r, p) in
+    jobs = [(i, r, p, SEED + k + a.seed_offset, n_boot, spread) for k, (i, r, p) in
             enumerate(zip(t["id"], t["ref_mag"].astype(float), t["period_main_d"].astype(float)))]
     print(f"bootstrap: {n_boot} resamples, spread {spread}, seed offset {a.seed_offset}", flush=True)
     with ProcessPoolExecutor(a.workers) as ex:

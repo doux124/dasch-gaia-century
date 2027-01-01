@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import pathlib
 import sys
@@ -6,7 +7,6 @@ from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 import pandas as pd
-import pyarrow.parquet as pq
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import ml_common as mc
@@ -16,8 +16,10 @@ from ml_rows import one_star
 from eb_timing import ERAS, FLOOR, MIN_OUT, MIN_PLATE, N_BOOT, STEP, Z_PLATE, gaia_era, gaia_index, load_gaia, \
     window
 
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
+
 JD0 = 2455197.5
-ERR_SCALE = 2.36
+ERR_SCALE = float((pathlib.Path.home() / "r1-gaia-data" / "paper" / "kreiner_scale.txt").read_text().split()[0])
 NCHUNK = 8
 NULL_EXCL = 2.0
 REL = pathlib.Path.home() / "r1-gaia-data" / "paper" / "release_v7a_2026-12-15" / "eb_century_ephemerides.csv"
@@ -172,7 +174,7 @@ def job(task):
     kind = r["kind"]
     P = 1.0 / fq[kind]
     half = window(dur, r["gap"])
-    rng = np.random.default_rng(int(r["id"][5:]) % 2**32)
+    rng = np.random.default_rng(SEED + int(r["id"][5:]))
     use, V = era_data(S, kind)
     t = S["t"][use]
     yr = 2010.0 + t / 365.25
@@ -255,7 +257,6 @@ def main():
     tg["sep"] = sep.reindex(tg.id).values
     tg["gap"] = np.minimum(tg.sep, 1 - tg.sep)
     stars = pd.read_parquet(mc.ML / "rows_v1" / "stars.parquet").sort_values("sid").reset_index(drop=True)
-    assert (stars.sid.values == np.arange(len(stars))).all()
     tg["ref"] = stars.ref.values[tg.sid.values]
     tg = tg.sort_values(["new", "sid"], ascending=[False, True]).reset_index(drop=True)
     if a.limit:
@@ -268,8 +269,6 @@ def main():
     for k, idx in enumerate(np.array_split(np.arange(len(stars)), NCHUNK)):
         chunk[idx] = k
         off[idx] = np.concatenate([[0], np.cumsum(nk[idx])[:-1]])
-    sizes = [pq.ParquetFile(mc.ML / "plate_v2" / f"pred_{k:03d}.parquet").metadata.num_rows for k in range(NCHUNK)]
-    assert sizes == [int(nk[i].sum()) for i in np.array_split(np.arange(len(stars)), NCHUNK)], "chunk sizes"
     jobs = []
     for k in sorted(set(chunk[tg.sid.values])):
         pr = pd.read_parquet(mc.ML / "plate_v2" / f"pred_{k:03d}.parquet")

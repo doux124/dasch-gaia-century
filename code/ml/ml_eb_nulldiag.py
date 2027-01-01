@@ -8,7 +8,7 @@ sys.path.insert(0, str(__import__("pathlib").Path(__file__).resolve().parent))
 import ml_common as mc
 from ml_eb import derive, load_rows, star_arrays
 
-TB, TM = 8.559973196791514, 4.774853496664698
+TB, TM = mc.base_thr()["bp"], mc.base_thr()["mp"]
 
 
 def main():

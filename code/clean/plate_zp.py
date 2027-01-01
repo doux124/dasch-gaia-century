@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import pathlib
 import sys
@@ -10,6 +11,8 @@ from scipy.spatial import cKDTree
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from dasch_clean import clean, read_raw
+
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
 
 DATA = pathlib.Path.home() / "r1-gaia-data" / "dasch"
 MIN_GOOD = 20
@@ -112,7 +115,7 @@ def pair_corr(stars, rows):
     tree = cKDTree(np.nan_to_num(pos, nan=9.0))
     pairs = tree.query_pairs(chord(SEP_BINS[-1]), output_type="ndarray")
     out = []
-    rng = np.random.default_rng(1)
+    rng = np.random.default_rng(SEED)
     for i, j in pairs:
         sep = np.degrees(2 * np.arcsin(np.linalg.norm(pos[i] - pos[j]) / 2)) * 60
         if sep < SEP_BINS[0]:

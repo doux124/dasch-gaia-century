@@ -2,7 +2,6 @@ import json
 import pathlib
 import sys
 
-import numpy as np
 import pandas as pd
 
 CODE = pathlib.Path(__file__).resolve().parent.parent

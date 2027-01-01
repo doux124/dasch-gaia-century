@@ -40,6 +40,7 @@ VERDICT = {
     "ASAS J151849-4942.3": ("U", "near 3:2; eccentric"),
     "AG+49 1145": ("U", "2:1; minima nearly equal"),
     "OGLE J050827.55-693725.1": ("U", "2:1; few cycles in Gaia"),
+    "OGLE BRIGHT-LMC-LPV-30": ("U", "2:1, published period 1.1% off; smooth, equal minima at 0 and 0.5"),
     "V* BI Del": ("GX", "Gaia fold at 7.2523 d shows the published eclipses; 95.29 d rests on one deep event"),
 }
 RATIOS = {"1": 1.0, "2": 2.0, "1/2": 0.5, "3": 3.0, "1/3": 1 / 3, "3/2": 1.5, "2/3": 2 / 3}

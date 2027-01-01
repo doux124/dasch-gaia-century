@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import io
 import pathlib
 import sys
@@ -17,6 +18,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "clean")
 from dasch_clean import clean, read_raw
 from mira_lib import EPOCHS, JD_1900, MIN_BLOCK, epoch_period
 
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
+
 HOME = pathlib.Path.home() / "r1-gaia-data"
 DATA = HOME / "dasch"
 ZTF_DIR = HOME / "ztf" / "lc"
@@ -26,7 +29,7 @@ RATIO_MIN, BOOT_MAX = 1.1, 0.01
 BOOT = {"n_boot": 20, "spread": "sd"}
 
 
-def eras(jd, mag, err, p_gaia, seed=0):
+def eras(jd, mag, err, p_gaia, seed=SEED):
     rng = np.random.default_rng(seed)
     yr = 1900.0 + (jd - JD_1900) / 365.25
     out = {}
@@ -46,6 +49,17 @@ def eras(jd, mag, err, p_gaia, seed=0):
         (pe, ye, oke), (pl, yl, okl) = out["early"], out["late"]
         return np.log(pl / pe) / (yl - ye), oke and okl
     return np.nan, False
+
+
+def coords(sd):
+    c = pd.read_csv(sd / "candidates_v3.csv", dtype={"id": str})
+    c["id"] = c.id.str.strip()
+    pos = pd.read_csv(DATA / "targets" / "tier_b_2026-12-02.csv", dtype={"id": str})
+    c = c[c.tier.isin(["A", "B", "C"])].merge(pos[["id", "ra", "dec"]], on="id", how="left").sort_values("rank")
+    cols = ["P_early", "Y_early", "P_late", "Y_late", "p_gaia", "rate_dd"]
+    out = c[["rank", "id", "known", "tier"]].assign(ra=c.ra.round(7), dec=c.dec.round(7), **{k: c[k].round(6) for k in cols})
+    out.to_csv(sd / "tierABC_coords.csv", index=False)
+    print(f"{len(out)} stars -> {sd / 'tierABC_coords.csv'}")
 
 
 def series_drops(args):
@@ -179,7 +193,7 @@ def sheets(sd):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("mode", choices=["series", "ztf", "sheets"])
+    ap.add_argument("mode", choices=["coords", "series", "ztf", "sheets"])
     ap.add_argument("--tag", required=True)
     ap.add_argument("--robust", action="store_true", help="series: era spread = 1.4826 MAD of 200 bootstrap periods")
     ap.add_argument("--spread", choices=["sd", "mad", "q90"], help="series: era spread rule over 200 bootstrap periods")
@@ -190,13 +204,13 @@ def main():
     if a.spread:
         BOOT.update(n_boot=200, spread=a.spread)
     sd = DATA / "search" / f"mira_{a.tag}"
-    out = {"series": "triage_series.csv", "ztf": "triage_ztf.csv"}.get(a.mode)
+    out = {"coords": "tierABC_coords.csv", "series": "triage_series.csv", "ztf": "triage_ztf.csv"}.get(a.mode)
     if out and (sd / out).exists():
         sys.exit(f"{out} exists; outputs are never overwritten")
     if a.mode == "series":
         series_check(sd, a.workers)
     else:
-        {"ztf": ztf_check, "sheets": sheets}[a.mode](sd)
+        {"coords": coords, "ztf": ztf_check, "sheets": sheets}[a.mode](sd)
 
 
 if __name__ == "__main__":

@@ -97,7 +97,7 @@ def main():
               rf"errors are the formal errors multiplied by {a.err_scale:.2f} (Sec.~\ref{{sec:ebmeth}}). $T_\mathrm{{min}}$ combines plate "
               r"times in HJD with Gaia times in BJD, which differ by at most about 2\,min. Stars with "
               r"equal eclipses in the Gaia model may have twice their true period (Sec.~\ref{sec:ebres}). The full table "
-              r"of 397 stars is available in machine-readable form.}",
+              rf"of {len(out)} stars is available in machine-readable form.}}",
               r"\end{deluxetable*}"]
     tex.write_text("\n".join(lines) + "\n")
     print(f"{tex}\n{rel} ({len(out)} rows)")

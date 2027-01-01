@@ -1,13 +1,13 @@
 source("code/figures/gallery_v1/kit.R")
 source("code/figures/gallery_v1/common.R")
-OUT <- "manuscript/paper_2026-12/panel_gallery_v2"
+
 MG <- path.expand(Sys.getenv("R1_MG", "~/r1-gaia-data/ml/gallerydata_v2"))
 MCHK <- fromJSON(file.path(MG, "checks.json"), simplifyVector = TRUE)
 rm2 <- function(f) read_csv(file.path(MG, f), show_col_types = FALSE, guess_max = 1e6)
 
 METH_COL <- c(paper = NAVY, plate = CRIM, gbm = TEAL, cnn = PURP, base = GREY2)
-METH_LAB <- c(paper = "Fixed-rate score", plate = "Plate-model score", gbm = "Gradient boosting on top",
-              cnn = "Convolutional network on top", base = "Baseline")
+METH_LAB <- c(paper = "Fixed-rate score", plate = "Plate-model score", gbm = "LightGBM detector",
+              cnn = "Convolutional network detector", base = "Baseline")
 FEAT_LAB <- c(
   soft_26 = "Star: share of detections flagged as blends", soft_23 = "Star: share with a large radial correction",
   e_ffrac = "Same exposure: share of other stars faint", scode = "Plate series", margin = "Plate limit minus star magnitude",

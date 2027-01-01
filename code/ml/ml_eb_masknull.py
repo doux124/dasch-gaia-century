@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import multiprocessing
 import os
 import pathlib
@@ -12,7 +13,9 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import ml_common as mc
 from ml_eb import G, load_rows, scan, star_arrays
 
-THR = {"b": 5.500730646689769, "m": 5.282293566535072, "bp": 8.559973196791514, "mp": 4.774853496664698}
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
+
+THR = mc.base_thr()
 SETS = ("target_null_r", "test_null_r")
 KEYS = ("t", "lim", "det", "mag", "ser", "p", "q16", "q50", "q84")
 
@@ -93,7 +96,7 @@ def main():
     t = t[t.set.isin(SETS) & t.task.isin(s.task)]
     t = t[t.sid % a.nparts == a.part]
     if a.limit:
-        t = t.sample(min(a.limit, len(t)), random_state=0)
+        t = t.sample(min(a.limit, len(t)), random_state=SEED)
     stars = pd.read_parquet(mc.ML / f"rows_{a.rows_tag}" / "stars.parquet")
     G["ref"] = dict(zip(stars.sid, stars.ref))
     G["rows"] = load_rows(t.sid.unique(), a.rows_tag, a.plate_tag)

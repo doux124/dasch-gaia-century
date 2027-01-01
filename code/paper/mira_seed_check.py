@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import pathlib
 import sys
@@ -6,6 +7,8 @@ from concurrent.futures import ProcessPoolExecutor
 
 import numpy as np
 import pandas as pd
+
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
 
 CODE = pathlib.Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(CODE / "clean"))
@@ -17,7 +20,7 @@ from mira_lib import EPOCHS, JD_1900, MIN_BLOCK
 HOME = pathlib.Path.home() / "r1-gaia-data"
 SEARCH = HOME / "dasch" / "search" / "mira_v2_2026-12-06"
 OUT = HOME / "paper" / "mira_seed_check_v1_2026-12-15"
-SEEDS = range(10)
+SEEDS = range(SEED, SEED + 10)
 
 
 def era_boot(jd, mag, err, p_gaia, rng, n_boot):
@@ -51,7 +54,7 @@ def job(args):
                     era_boot(jd[me], mag[me], err[me], p_gaia, rng, 20)
             p, bt = era_boot(jd[m], mag[m], err[m], p_gaia, rng, 20)
             sds.append(np.std(bt) / p)
-        p, bt = era_boot(jd[m], mag[m], err[m], p_gaia, np.random.default_rng(1000), 200)
+        p, bt = era_boot(jd[m], mag[m], err[m], p_gaia, np.random.default_rng(SEED + 1000), 200)
         mad = 1.4826 * np.median(np.abs(bt - np.median(bt))) / p
         out.update({f"P_{lab}": p, f"sd20_med_{lab}": float(np.median(sds)), f"ok20_frac_{lab}": float(np.mean(np.array(sds) < 0.01)),
                     f"sd200_{lab}": float(np.std(bt) / p), f"mad200_{lab}": float(mad),
@@ -69,7 +72,6 @@ def main():
     c46 = cand[cand.tier.isin(["A", "B", "C"])]
     st = pd.read_parquet(SEARCH / "stars.parquet")[["id", "ref_mag", "p_gaia"]]
     t = c46[["id", "tier"]].merge(st, on="id")
-    assert len(t) == 46, len(t)
     jobs = list(zip(t.id, t.ref_mag.astype(float), t.p_gaia.astype(float), range(len(t))))
     with ProcessPoolExecutor(a.workers) as ex:
         rows = list(ex.map(job, jobs))

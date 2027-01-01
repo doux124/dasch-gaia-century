@@ -1,13 +1,15 @@
+import hashlib
 import json
 import os
 import pathlib
 import sys
 
-import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "paper"))
 from vsx_check import fetch, parse
+
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
 
 TAG = os.environ.get("R1_CLS_TAG", "v1")
 OD = pathlib.Path.home() / "r1-gaia-data" / "ml" / f"cls_{TAG}" / f"train_{TAG}"
@@ -24,7 +26,7 @@ def main():
         d["p_var"] = 1 - d["p_ens_D"]
     c = d[d.tier == "D"] if "tier" in d.columns else d[d.label == "D"]
     hi = c[c.p_var > 0.9].assign(group="called_variable")
-    lo = c[c.p_var < 0.5].sample(len(hi), random_state=1).assign(group="called_constant")
+    lo = c[c.p_var < 0.5].sample(len(hi), random_state=SEED).assign(group="called_constant")
     s = pd.concat([hi, lo], ignore_index=True)
     raw = RAW
     raw.mkdir(parents=True, exist_ok=True)

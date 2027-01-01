@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import sys
 
 import numpy as np
@@ -6,6 +7,8 @@ import pandas as pd
 
 import ml_common as mc
 from ml_eb import load_rows
+
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
 
 EXAMPLES = {
     "gdr4_2134785804823841536": "mira V391 Cyg", "gdr4_1976303298319464576": "mira LX Cyg",
@@ -41,7 +44,7 @@ def main():
     ex = pd.concat([ex, stars[stars.id.isin(new.id)].assign(role="eb new with plate model"),
                     stars[stars.id.isin(both.id)].assign(role="eb both")])
     c = stars[(stars.tier == "D") & stars.usable & ~stars.train & (stars.err == "")]
-    c = c.sample(400, random_state=4)
+    c = c.sample(400, random_state=SEED)
     rows_c = load_rows(c.sid.values, "v1", a.plate_tag)
     score = []
     for s, g in rows_c.items():

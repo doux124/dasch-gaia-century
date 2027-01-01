@@ -1,10 +1,13 @@
 import argparse
+import hashlib
 import json
 import pathlib
 import sys
 
 import numpy as np
 import pandas as pd
+
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
 
 ML = pathlib.Path.home() / "r1-gaia-data" / "ml"
 MIRA_TAG = "v1"
@@ -36,8 +39,6 @@ def plate(od, chk):
     chk["plate_n_rows"] = r["n_rows"]
     cal = pd.read_csv(ML / f"plate_{T['plate']}" / "eval_calibration.csv")
     cal.to_csv(od / "plate_calibration.csv", index=False)
-    fam = {"e_": "Other stars on the same exposure", "p_": "Other stars on the same plate",
-           "ns_": "Same night and series", "n_": "Same night", "soft": "Star: flag rates", "rej": "Star: flag rates"}
     imp = pd.Series(r["miss_importance_gain_top"]).rename("gain").reset_index().rename(columns={"index": "feature"})
     imp.to_csv(od / "plate_importance_top.csv", index=False)
     mt = r["mag_test"]
@@ -73,7 +74,7 @@ def eclipses(od, chk):
     s = pd.concat([pd.read_parquet(f, columns=["task", "z_b", "z_m", "z_bp", "z_mp", "n_det_in_true"])
                    for f in sorted((ML / f"eb_{T['eb']}").glob("scan_*.parquet"))])
     d = t[(t.set == "test")].merge(s, on="task")
-    d = d.sample(frac=1.0, random_state=1)
+    d = d.sample(frac=1.0, random_state=SEED)
     d = d[d.groupby(["shape", "depth"], dropna=False).cumcount() < 3000]
     d[["shape", "depth", "rep", "z_b", "z_m", "z_bp", "z_mp", "n_det_in_true"]].to_csv(od / "eb_scores_sample.csv",
                                                                                        index=False)

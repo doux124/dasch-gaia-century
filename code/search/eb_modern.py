@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import io
 import pathlib
 import sys
@@ -13,6 +14,8 @@ import pandas as pd
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from eb_timing import CLIP, era_shift, fit, gaia_index, load_gaia, window
+
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
 
 HOME = pathlib.Path.home() / "r1-gaia-data"
 MOD = HOME / "modern"
@@ -198,7 +201,7 @@ def main():
         r = st.loc[sid].copy()
         r["id"] = sid
         half = window(r.dur, gap.get(sid, np.nan))
-        rng = np.random.default_rng(int(sid[5:]) % 2**32)
+        rng = np.random.default_rng(SEED + int(sid[5:]))
         data = {}
         for k, fn in (("asas3", asas3), ("ztf", ztf), ("tess", tess)):
             try:

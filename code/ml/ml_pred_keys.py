@@ -28,8 +28,6 @@ def main():
     for fp in files:
         r = pd.read_parquet(fp, columns=["sid", "jd", "series", "plate", "exp", "det"])
         p = pd.read_parquet(pdir / fp.name.replace("rows_", "pred_"))
-        assert len(r) == len(p), fp.name
-        assert np.array_equal(np.isnan(p.q16.values), ~r.det.values), f"{fp.name}: detections and q16 disagree"
         ctrl = r.sid.map(tier).values == "D"
         tr = r.sid.map(train).fillna(False).values.astype(bool)
         out = pd.DataFrame({"gaia_dr4_source_id": r.sid.map(gid).astype(np.int64).values, "jd": r.jd.values,

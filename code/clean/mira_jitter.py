@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import pathlib
 import sys
@@ -11,6 +12,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "search"))
 from injection import load_control
 from mira_lib import JD_1900, measure, measure_v2
+
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
 
 DATA = pathlib.Path.home() / "r1-gaia-data" / "dasch"
 SIGMAS = (0.0, 0.01, 0.02, 0.04, 0.06)
@@ -82,8 +85,8 @@ def main():
     if od.exists():
         sys.exit(f"{od} exists; outputs are never overwritten")
     sm = pd.read_parquet(DATA / "clean" / "summary_v1_tierD_2026-12-05.parquet")
-    use = sm[(sm.n_det_good >= 50) & (sm.n_decades5 >= 4)].sample(frac=1.0, random_state=7).reset_index(drop=True)
-    jobs = [(nm, 5000 + i, n_boot, spread) for i, nm in enumerate(use["id"].head(a.n))]
+    use = sm[(sm.n_det_good >= 50) & (sm.n_decades5 >= 4)].sample(frac=1.0, random_state=SEED).reset_index(drop=True)
+    jobs = [(nm, SEED + 5000 + i, n_boot, spread) for i, nm in enumerate(use["id"].head(a.n))]
     od.mkdir(parents=True)
     rows = []
     with ProcessPoolExecutor(a.workers) as ex:

@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import os
 import pathlib
@@ -15,9 +16,11 @@ from mira_jitter import AMP, cycles
 from mira_lib import JD_1900, measure_v2
 from mira_rank_v2 import reliable, rsd
 
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
+
 DATA = pathlib.Path.home() / "r1-gaia-data" / "dasch"
 SEARCH_TAG = "v3_2026-12-15"
-PAPER_THR = 3.6727e-4
+PAPER_THR = 3.6384e-4
 PBINS = [100, 200, 250, 300, 350, 400, 500, 1500]
 
 
@@ -61,10 +64,10 @@ def run_scan(a, od):
     base = base_periods(a.search_tag)
     periods = base.p_gaia.dropna().values
     sm = pd.read_parquet(DATA / "clean" / "summary_v1_tierD_2026-12-05.parquet")
-    use = sm[(sm.n_det_good >= 50) & (sm.n_decades5 >= 4)].sample(frac=1.0, random_state=7).reset_index(drop=True)
+    use = sm[(sm.n_det_good >= 50) & (sm.n_decades5 >= 4)].sample(frac=1.0, random_state=SEED).reset_index(drop=True)
     sigmas = tuple(float(x) for x in a.sigmas.split(","))
     rates = (3e-4, -3e-4, 1e-3, -1e-3) if a.power else ()
-    jobs = [(nm, 70_000_000 + 1000 * i + d, sigmas, rates if d == 0 else (), periods)
+    jobs = [(nm, SEED + 70_000_000 + 1000 * i + d, sigmas, rates if d == 0 else (), periods)
             for i, nm in enumerate(use["id"]) for d in range(a.draws)]
     jobs = jobs[a.part::a.nparts]
     print(f"part {a.part}: {len(jobs):,} control draws, sigmas {sigmas}, power {bool(rates)}, "
@@ -101,7 +104,7 @@ def run_report(a, od):
     med_dd = float(real.rate_dd.median())
     real["x"] = (real.rate_dd - med_dd).abs()
     real["pbin"] = pd.cut(real.p_gaia, PBINS)
-    rng = np.random.default_rng(1)
+    rng = np.random.default_rng(SEED)
     rep = {"n_runs": len(df), "n_real_both": len(real), "real_median_period": float(real.p_gaia.median()),
            "pop_median_dd": med_dd, "paper_threshold": PAPER_THR,
            "real_passes_at_paper_thr": int((real.x > PAPER_THR).sum()), "sigma": {}}
@@ -137,7 +140,7 @@ def run_report(a, od):
             "real_passes_at_thr_boot_lo": int((real.x > np.quantile(boots[:, 0], 0.95)).sum()),
             "real_passes_at_thr_boot_hi": int((real.x > np.quantile(boots[:, 0], 0.05)).sum()),
             "null_rsd": rsd(nb.rate_dd), "null_rsd_weighted_approx": rsd(nb.sample(
-                len(nb), replace=True, weights=nb.w, random_state=3).rate_dd) if nb.w.sum() > 0 else np.nan,
+                len(nb), replace=True, weights=nb.w, random_state=SEED).rate_dd) if nb.w.sum() > 0 else np.nan,
         }
         for pb, g in nb.groupby("pbin", observed=False):
             rr = real[real.pbin == pb]

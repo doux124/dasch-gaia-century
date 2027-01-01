@@ -47,6 +47,7 @@ def read_session(name):
                       "cal_rms": _col(t, "magcal_magdep_rms"), "err": _col(t, "magcal_local_error"),
                       "aflags": _col(t, "aflags"), "bflags": _col(t, "bflags"),
                       "bin_reject": _col(t, "local_bin_reject_flag")})
+    d = d[~(np.ma.filled(np.ma.asarray(d["sol"]).astype(float), 0) >= 1)].reset_index(drop=True)
     d["det"] = np.isfinite(d["ref"]) & np.isfinite(d["mag"])
     d["year"] = 1900.0 + (d["jd"] - JD_1900) / 365.25
     return d

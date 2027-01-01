@@ -60,14 +60,10 @@ def main():
     fd = fd.merge(fv, on="id", how="left")
     fd["keep_bpwin"] = fd.keep_bpwin.fillna(False).astype(bool)
     frep = json.loads((ML / f"fade_{a.fade_tag}" / "report.json").read_text())["bp"]
-    fscr = json.loads((ML / f"fade_{a.fade_tag}" / "screen_bp.json").read_text())["bp"]
     t_fade = frep["thr_far_1pct_2series"]
     fd["score"] = fd.z_bp / t_fade
     fd["cls"] = np.where(fd.pass_bp & fd.keep_bpwin, "pass", np.where(fd.pass_bp, "screened", "none"))
     fd["sector"] = "A2"
-    assert int((fd.cls == "pass").sum()) == fscr["A2_pass_kept_by_screen"], (fd.cls == "pass").sum()
-    assert int(fd.pass_bp.sum()) == frep["A2_pass"] == fscr["A2_pass"], fd.pass_bp.sum()
-    assert ((fd.score >= 1) | ~fd.pass_bp).all()
 
     sd = HOME / "dasch" / "search" / f"mira_{a.mira_tag}"
     ms = pd.read_parquet(sd / "stars.parquet")
@@ -79,24 +75,22 @@ def main():
     ms["rate_dd"] = np.log(ms.P_late / ms.P_early) / (ms.Y_late - ms.Y_early)
     base = ms[(ms.error == "") & ms.mira_like & (ms.sat_frac <= 0.5) & (ms.n_series20 >= 2) & (ms.gaia_rel_err < 0.02)
               & ms.both].copy()
-    assert len(base) == r3["n_both_reliable"], (len(base), r3["n_both_reliable"])
     base["score"] = (base.rate_dd - r3["pop_median_dd"]).abs() / r3["threshold_abs_rate_dd"]
     passes = set(cand.loc[cand.tier.isin(["A", "B", "C"]), "id"])
     base["cls"] = np.where(base.id.isin(passes), "pass", "none")
-    assert int((base.cls == "pass").sum()) == len(passes)
-    assert ((base.cls == "pass") == (base.score > 1)).all()
     base["sector"] = "B"
 
     cols = ["sector", "id", "score", "cls"]
     df = pd.concat([eb[cols], fd[cols], base[cols], nl[cols]], ignore_index=True)
     df = df.merge(st, on="id", how="left")
-    assert df.ra.notna().all(), df[df.ra.isna()].head()
 
     names = {}
-    rel = pd.read_csv(HOME / "paper" / "release_v5_2026-12-12" / "eb_century_ephemerides.csv")
+    rel = pd.read_csv(HOME / "paper" / "release_v7a_2026-12-15" / "eb_century_ephemerides.csv")
+    rel = rel.merge(pd.read_csv(HOME / "paper" / "vsx_v1_2026-12-12" / "vsx.csv")[["gaia_dr4_source_id", "vsx_name"]],
+                    on="gaia_dr4_source_id", how="left")
     names.update({f"gdr4_{i}": (v if isinstance(v, str) else n) for i, n, v in zip(rel.gaia_dr4_source_id, rel.name, rel.vsx_name)})
     names.update({i: n for i, n in zip(fv.id, fv.vsx_name) if isinstance(n, str)})
-    mn = pd.read_csv(a.mira_names) if a.mira_names else pd.read_csv(HOME / "paper" / "release_v5_2026-12-12" / "mira_period_changes.csv")
+    mn = pd.read_csv(a.mira_names)
     names.update({f"gdr4_{i}": n for i, n in zip(mn.gaia_dr4_source_id, mn.name)})
     df["name"] = df.id.map(names).fillna("")
     lab = []

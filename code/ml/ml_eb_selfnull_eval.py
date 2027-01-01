@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import pathlib
 import sys
@@ -9,6 +10,8 @@ import pandas as pd
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import ml_common as mc
+
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
 
 VARIANTS = ("V0", "V1", "V2", "V3")
 METH = {"paper": ("b", "m"), "plate": ("bp", "mp")}
@@ -134,7 +137,7 @@ def evaluate(e, half_ids, thr_cache=None):
     return res, pd.concat(recs, ignore_index=True)
 
 
-def bootstrap_diff(e_plate, e_paper, ids, B=1000, seed=1):
+def bootstrap_diff(e_plate, e_paper, ids, B=1000, seed=SEED):
     rng = np.random.default_rng(seed)
     ids = np.array(sorted(ids))
     pre = {}

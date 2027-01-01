@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import json
 import pathlib
 import sys
@@ -10,6 +11,8 @@ from astropy.timeseries import BoxLeastSquares, LombScargle
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 from dasch_clean import clean, read_raw
+
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
 
 DATA = pathlib.Path.home() / "r1-gaia-data" / "dasch"
 FADE, COVER_MARGIN = 0.75, 0.5
@@ -213,7 +216,7 @@ def main():
     if od.exists():
         sys.exit(f"{od} exists; outputs are never overwritten")
     sm = pd.read_parquet(DATA / "clean" / "summary_v1_tierD_2026-12-05.parquet")
-    use = sm[(sm.n_det_good >= 50) & (sm.n_decades5 >= 4)].sample(frac=1.0, random_state=7).reset_index(drop=True)
+    use = sm[(sm.n_det_good >= 50) & (sm.n_decades5 >= 4)].sample(frac=1.0, random_state=SEED).reset_index(drop=True)
     if a.limit:
         use = use.head(a.limit)
     bad = set()
@@ -225,7 +228,7 @@ def main():
     print(f"TYC 2505-672-1, smoothed score: z = {t[0]:.1f}, centre {t[1]:.2f}, {t[2]} yr, {t[4]}/{t[3]} faint",
           flush=True)
     od.mkdir(parents=True)
-    jobs = [(nm, 1000 + i, i < a.n_heavy) for i, nm in enumerate(use["id"])]
+    jobs = [(nm, SEED + 1000 + i, i < a.n_heavy) for i, nm in enumerate(use["id"])]
     acc = {k: [] for k in COLS}
     with ProcessPoolExecutor(a.workers, initializer=_init, initargs=(bad,)) as ex:
         for i, out in enumerate(ex.map(job, jobs, chunksize=4)):

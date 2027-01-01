@@ -31,6 +31,7 @@ JD_1900 = 2415020.5
 def read_raw(path):
     d = pd.read_csv(path, usecols=list(COLS), dtype={"series": str, "ref_number": "Int64"})
     d = d.rename(columns=COLS)
+    d = d[~(d["sol"].fillna(0) >= 1)].reset_index(drop=True)
     d["det"] = d["ref"].notna() & d["mag"].notna()
     d["year"] = 1900.0 + (d["jd"] - JD_1900) / 365.25
     return d

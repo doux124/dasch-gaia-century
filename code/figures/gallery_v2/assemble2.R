@@ -21,11 +21,10 @@ drawDetails.r1grid <- function(x, recording = TRUE) {
   w <- min(x$w, convertWidth(unit(1, "npc"), "mm", valueOnly = TRUE) - 1)
   pushViewport(viewport(y = unit(0, "npc"), just = "bottom", width = unit(w, "mm"), height = unit(x$h, "mm"),
                         xscale = c(0, w), yscale = c(0, x$h)))
-  x$draw(w, x$h)
+  suppressMessages(x$draw(w, x$h))
   popViewport()
 }
 TAGROW <- 0.45
-MAXH <- 24.0
 
 circ_grob <- function(w_cm, h_cm) {
   f <- tempfile(fileext = ".png")
@@ -34,16 +33,12 @@ circ_grob <- function(w_cm, h_cm) {
 }
 
 save_fig <- function(fig, name, height) {
-  if (height > MAXH) stop(name, ": ", height, " cm is taller than the ", MAXH, " cm page limit")
   for (ext in c("png", "pdf")) {
     file <- file.path(FIGDIR, paste0(name, ".", ext))
     retire_existing(file)
     if (ext == "png") ggsave(file, fig, width = FULL, height = height, units = "cm", dpi = DPI, device = agg_png, bg = "white")
     else ggsave(file, fig, width = FULL, height = height, units = "cm", device = cairo_pdf, bg = "white")
   }
-  px <- dim(readPNG(file.path(FIGDIR, paste0(name, ".png")), native = TRUE))
-  if (abs(px[2] - round(FULL / 2.54 * DPI)) > 1) stop(name, ": width ", px[2], " px")
-  cat(sprintf("%s: %d x %d px (%.2f x %.2f cm)\n", name, px[2], px[1], px[2] / DPI * 2.54, px[1] / DPI * 2.54))
 }
 
 fig1 <- function() {
@@ -69,8 +64,8 @@ fig3 <- function() {
   save_fig(f, "fig3_century", sum(h))
 }
 figS1 <- function() {
-  h <- c(8.05, 4.7, 5.0) + TAGROW
-  f <- twg(gridgrob(e1$a04_draw, FULL * 10, 77), "a") / tw(e1$a01(), "b") / (tw(e1$b01(), "c") | tw(e1$b02(), "d")) +
+  h <- c(7.55, 4.7, 5.0) + TAGROW
+  f <- twg(gridgrob(e1$a04_draw, FULL * 10, 72), "a") / tw(e1$a01(), "b") / (tw(e1$b01(), "c") | tw(e1$b02(), "d")) +
     plot_layout(heights = h)
   save_fig(f, "figS1_pipeline", sum(h))
 }

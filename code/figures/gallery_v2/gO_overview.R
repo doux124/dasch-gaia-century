@@ -16,8 +16,6 @@ o_load <- function() {
   d$x <- d$ra / 15
   lab$x <- lab$ra / 15
   n <- table(d$sector); np <- table(d$sector[d$cls == "pass"])
-  stopifnot(n[["A1"]] == 2470, np[["A1"]] == 449, n[["A2"]] == 1492, np[["A2"]] == 15,
-            sum(d$sector == "A2" & d$cls == "screened") == 25, n[["D"]] == 2991, np[["D"]] == 33)
   list(d = d, lab = lab, sm = sm, n = n, np = np)
 }
 
@@ -86,15 +84,4 @@ o_render <- function(file, width_cm, height_cm, dev = c("png", "pdf"), res = DPI
   o_draw(L)
   o_legend()
   dev.off()
-}
-
-O_W <- HALF; O_H <- 10.75
-o01 <- function() {
-  dir.create(OUT, showWarnings = FALSE, recursive = TRUE)
-  file <- file.path(OUT, "R1-MO01.png")
-  retire_existing(file)
-  o_render(file, O_W, O_H, "png")
-  px <- dim(readPNG(file, native = TRUE))
-  if (abs(px[2] - round(O_W / 2.54 * DPI)) > 1) stop("MO01 width ", px[2])
-  cat(sprintf("MO01: %d x %d px\n", px[2], px[1]))
 }

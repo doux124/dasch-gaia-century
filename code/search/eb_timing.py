@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import io
 import json
 import pathlib
@@ -17,6 +18,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "clean"))
 from eb_lane import CLIP, JD_GAIA, ephem_table, prep
 from injection import inject_box, load_control
+
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
 
 HOME = pathlib.Path.home() / "r1-gaia-data"
 DATA = HOME / "dasch"
@@ -185,7 +188,7 @@ def load_gaia(idx, sid):
 
 def real_job(args):
     r, idx = args
-    rng = np.random.default_rng(int(r["id"][5:]) % 2**32)
+    rng = np.random.default_rng(SEED + int(r["id"][5:]))
     c, ref = load_control(r["id"])
     p = prep(c, ref)
     half = window(r["dur"], r["gap"])
@@ -208,7 +211,7 @@ def inject_gauss(c, ph_w, depth, sig_w=0.25):
 
 def null_job(args):
     r, eph, g_errs, profile = args
-    rng = np.random.default_rng(zlib.crc32(f"{r['id']}|{r['src']}|{r['depth']}|{profile}".encode()))
+    rng = np.random.default_rng(SEED + zlib.crc32(f"{r['id']}|{r['src']}|{r['depth']}|{profile}".encode()))
     c, ref = load_control(r["id"])
     T0, phi_e, dur, P0 = eph["T0"], eph["phi_e"], r["dur"], r["P0"]
     t = prep(c, ref)[0]
@@ -317,7 +320,7 @@ def main():
     runs = pd.read_parquet(DATA / "clean" / "ebinj_v1_2026-12-06" / "runs.parquet")
     runs = choose(runs[runs.depth > 0], tb, tm)
     runs = runs[runs.passed & runs.src.isin(eph.index)]
-    runs = pd.concat([d.sample(min(a.n_null, len(d)), random_state=5) for _, d in runs.groupby("depth")])
+    runs = pd.concat([d.sample(min(a.n_null, len(d)), random_state=SEED) for _, d in runs.groupby("depth")])
     jobs = [(r, eph.loc[r["src"], ["T0", "phi_e", "gap"]].to_dict(), g_errs, prof) for prof in ("box", "gauss")
             for r in runs.to_dict("records")]
     print(f"null: {len(jobs) // 2} recovered injections, each as a box and as a Gaussian eclipse", flush=True)

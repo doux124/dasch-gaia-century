@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import multiprocessing
 import os
 import pathlib
@@ -12,6 +13,8 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import ml_common as mc
 from ml_eb import CLIP, G, inject, load_rows, scan, star_arrays
 from ml_eb_masknull import KEYS, mask_rows, tracks_table
+
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
 
 SETS = ("test", "target", "target_null_r", "test_null_r")
 NULLS = ("target_null_r", "test_null_r")
@@ -158,7 +161,7 @@ def main():
     t = t[t.set.isin(SETS) & t.task.isin(s.task)]
     t = t[t.sid % a.nparts == a.part]
     if a.limit:
-        t = t.sample(min(a.limit, len(t)), random_state=0)
+        t = t.sample(min(a.limit, len(t)), random_state=SEED)
     stars = pd.read_parquet(mc.ML / f"rows_{a.rows_tag}" / "stars.parquet")
     G["ref"] = dict(zip(stars.sid, stars.ref))
     G["rows"] = load_rows(t.sid.unique(), a.rows_tag, a.plate_tag)

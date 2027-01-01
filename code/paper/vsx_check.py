@@ -10,7 +10,7 @@ import numpy as np
 import pandas as pd
 
 HOME = pathlib.Path.home() / "r1-gaia-data" / "paper"
-REL = HOME / "release_v4_2026-12-12" / "eb_century_ephemerides.csv"
+REL = HOME / "release_v7a_2026-12-15" / "eb_century_ephemerides.csv"
 URL = "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv"
 RADIUS = 10.0
 RATIOS = {"1": 1.0, "2": 2.0, "1/2": 0.5, "3": 3.0, "1/3": 1 / 3, "3/2": 1.5, "2/3": 2 / 3}

@@ -1,4 +1,5 @@
 import argparse
+import hashlib
 import pathlib
 import sys
 
@@ -11,6 +12,8 @@ import pandas as pd
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import eb_modern as em
 
+SEED = int(hashlib.sha256(b"jordanlowjunyi").hexdigest()[:7], 16)
+
 HOME = pathlib.Path.home() / "r1-gaia-data"
 BASE = HOME / "dasch" / "search" / "ebtiming_v5_2026-12-08"
 MODERN = HOME / "dasch" / "search" / "ebmodern_v2_2026-12-08"
@@ -20,6 +23,7 @@ ECL = {
     "gdr4_3030157873243024640": ("V571 Pup", [("p", 0.0, 0.095), ("s", 0.52, 0.20)]),
     "gdr4_2171303712731640960": ("V536 Cyg", [("p", 0.0, 0.065), ("p2", 0.5, 0.065), ("s", 0.25, 0.05), ("s2", 0.75, 0.05)]),
     "gdr4_6025203873450179328": ("V756 Sco", [("p", 0.0, 0.13), ("s", 0.5, 0.17)]),
+    "gdr4_1832976460097114496": ("EX Vul", [("p", 0.0, 0.11), ("s", 0.51, 0.25)]),
 }
 U = np.linspace(0.03, 0.55, 60)
 SEARCH = 0.4
@@ -106,7 +110,7 @@ def main():
     rows, summ = [], []
     for n, (sid, (name, ecls)) in enumerate(ECL.items(), 1):
         r = st.loc[sid]
-        rng = np.random.default_rng(int(sid[5:]) % 2**32)
+        rng = np.random.default_rng(SEED + int(sid[5:]))
         em.tess(sid, r.ra, r.dec)
         d = tess_flux(sid, r.ra, r.dec)
         asas = em.asas3(sid, r.ra, r.dec)
